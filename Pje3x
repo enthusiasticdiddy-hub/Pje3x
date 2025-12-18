@@ -1,0 +1,326 @@
+--// Services
+local Players = game:GetService("Players")
+local RS = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+local StarterGui = game:GetService("StarterGui")
+local LP = Players.LocalPlayer
+local PlayerGui = LP:WaitForChild("PlayerGui")
+local Mouse = LP:GetMouse()
+local Camera = Workspace.CurrentCamera
+local GetGuiInset = game:GetService("GuiService").GetGuiInset
+
+--// Initialize getgenv() defaults
+getgenv().Smoothing = getgenv().Smoothing or 0.15
+getgenv().AimPart = getgenv().AimPart or "HumanoidRootPart"
+getgenv().Key = getgenv().Key or "C"
+getgenv().DisableKey = getgenv().DisableKey or "P"
+getgenv().FOV = getgenv().FOV ~= false
+getgenv().ShowFOV = getgenv().ShowFOV ~= false
+getgenv().FOVSize = getgenv().FOVSize or 55
+getgenv().AutoPrediction = getgenv().AutoPrediction or true
+getgenv().Loaded = getgenv().Loaded or false
+
+--// GUI
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "Pje3xGUI"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = PlayerGui
+
+local MainFrame = Instance.new("Frame")
+MainFrame.Size = UDim2.fromOffset(500, 450)
+MainFrame.Position = UDim2.new(0.5, -250, 0.5, -225)
+MainFrame.BackgroundColor3 = Color3.fromRGB(15,15,15)
+MainFrame.BorderSizePixel = 0
+MainFrame.Parent = ScreenGui
+-- No rounded corners for a professional look
+
+-- Title Bar
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1,0,0,45)
+Title.Position = UDim2.new(0,0,0,0)
+Title.BackgroundColor3 = Color3.fromRGB(35,0,0)
+Title.Font = Enum.Font.GothamBold
+Title.TextSize = 22
+Title.TextColor3 = Color3.fromRGB(255,255,255)
+Title.Text = "Pje3x"
+Title.TextStrokeTransparency = 0.7
+Title.Parent = MainFrame
+
+-- Draggable GUI
+local dragging, dragInput, mousePos, framePos = false, nil, nil, nil
+Title.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = true
+        mousePos = input.Position
+        framePos = MainFrame.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                dragging = false
+            end
+        end)
+    end
+end)
+Title.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement then
+        dragInput = input
+    end
+end)
+UserInputService.InputChanged:Connect(function(input)
+    if input == dragInput and dragging then
+        local delta = input.Position - mousePos
+        MainFrame.Position = framePos + UDim2.new(0, delta.X, 0, delta.Y)
+    end
+end)
+
+-- Scroll Frame for settings
+local ScrollFrame = Instance.new("ScrollingFrame")
+ScrollFrame.Size = UDim2.new(1, -20, 1, -60)
+ScrollFrame.Position = UDim2.new(0,10,0,50)
+ScrollFrame.BackgroundTransparency = 1
+ScrollFrame.CanvasSize = UDim2.new(0,0,0,0)
+ScrollFrame.ScrollBarThickness = 6
+ScrollFrame.Parent = MainFrame
+
+local Layout = Instance.new("UIListLayout")
+Layout.Padding = UDim.new(0,10)
+Layout.FillDirection = Enum.FillDirection.Vertical
+Layout.SortOrder = Enum.SortOrder.LayoutOrder
+Layout.Parent = ScrollFrame
+
+--// GUI Helpers
+local function CreateTextBox(labelText, default, parent, callback)
+    local Row = Instance.new("Frame")
+    Row.Size = UDim2.new(1,0,0,40)
+    Row.BackgroundColor3 = Color3.fromRGB(25,0,0)
+    Row.Parent = parent
+
+    local Label = Instance.new("TextLabel")
+    Label.Size = UDim2.new(0.35,0,1,0)
+    Label.Position = UDim2.new(0,10,0,0)
+    Label.BackgroundTransparency = 1
+    Label.Font = Enum.Font.Gotham
+    Label.TextSize = 14
+    Label.TextColor3 = Color3.fromRGB(255,100,100)
+    Label.TextXAlignment = Enum.TextXAlignment.Left
+    Label.Text = labelText
+    Label.Parent = Row
+
+    local Box = Instance.new("TextBox")
+    Box.Size = UDim2.new(0.55,0,0,28)
+    Box.Position = UDim2.new(0.4,0,0.5,-14)
+    Box.BackgroundColor3 = Color3.fromRGB(45,0,0)
+    Box.TextColor3 = Color3.fromRGB(255,255,255)
+    Box.Font = Enum.Font.Gotham
+    Box.TextSize = 14
+    Box.Text = tostring(default)
+    Box.ClearTextOnFocus = false
+    Box.Parent = Row
+
+    Box.FocusLost:Connect(function()
+        callback(Box.Text)
+    end)
+    return Box
+end
+
+local function CreateToggle(labelText, getter, setter, parent)
+    local Row = Instance.new("Frame")
+    Row.Size = UDim2.new(1,0,0,40)
+    Row.BackgroundColor3 = Color3.fromRGB(25,0,0)
+    Row.Parent = parent
+
+    local Label = Instance.new("TextLabel")
+    Label.Size = UDim2.new(0.6,0,1,0)
+    Label.Position = UDim2.new(0,10,0,0)
+    Label.BackgroundTransparency = 1
+    Label.Font = Enum.Font.Gotham
+    Label.TextSize = 14
+    Label.TextColor3 = Color3.fromRGB(255,100,100)
+    Label.TextXAlignment = Enum.TextXAlignment.Left
+    Label.Text = labelText
+    Label.Parent = Row
+
+    local Btn = Instance.new("TextButton")
+    Btn.Size = UDim2.new(0.25,0,0,28)
+    Btn.Position = UDim2.new(0.7,0,0.5,-14)
+    Btn.Font = Enum.Font.GothamBold
+    Btn.TextSize = 14
+    Btn.TextColor3 = Color3.fromRGB(255,255,255)
+    Btn.Parent = Row
+
+    local function UpdateText()
+        local state = getter()
+        Btn.Text = state and "ON" or "OFF"
+        Btn.BackgroundColor3 = state and Color3.fromRGB(220,0,0) or Color3.fromRGB(80,0,0)
+    end
+
+    Btn.MouseButton1Click:Connect(function()
+        setter(not getter())
+        UpdateText()
+    end)
+    UpdateText()
+end
+
+--// GUI Controls
+CreateTextBox("Smoothing", getgenv().Smoothing, ScrollFrame, function(v)
+    local num = tonumber(v)
+    if num then getgenv().Smoothing = num end
+end)
+CreateTextBox("Aim Part", getgenv().AimPart, ScrollFrame, function(v)
+    if v ~= "" then getgenv().AimPart = v end
+end)
+CreateTextBox("Lock Key", getgenv().Key, ScrollFrame, function(v)
+    if v ~= "" then getgenv().Key = v end
+end)
+CreateTextBox("Disable Key", getgenv().DisableKey, ScrollFrame, function(v)
+    if v ~= "" then getgenv().DisableKey = v end
+end)
+CreateTextBox("FOV Size", getgenv().FOVSize, ScrollFrame, function(v)
+    local num = tonumber(v)
+    if num then getgenv().FOVSize = num end
+end)
+CreateToggle("FOV Enabled", function() return getgenv().FOV end, function(v) getgenv().FOV = v end, ScrollFrame)
+CreateToggle("Show FOV", function() return getgenv().ShowFOV end, function(v) getgenv().ShowFOV = v end, ScrollFrame)
+CreateToggle("Auto Prediction", function() return getgenv().AutoPrediction end, function(v) getgenv().AutoPrediction = v end, ScrollFrame)
+
+-- Close GUI button
+local CloseBtn = Instance.new("TextButton")
+CloseBtn.Size = UDim2.new(0, 60, 0, 25)
+CloseBtn.Position = UDim2.new(1, -65, 0, 10)
+CloseBtn.Text = "X"
+CloseBtn.Font = Enum.Font.GothamBold
+CloseBtn.TextSize = 18
+CloseBtn.TextColor3 = Color3.fromRGB(255,255,255)
+CloseBtn.BackgroundColor3 = Color3.fromRGB(80,0,0)
+CloseBtn.Parent = MainFrame
+CloseBtn.MouseButton1Click:Connect(function()
+    MainFrame.Visible = false
+end)
+
+-- End key restores GUI
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode == Enum.KeyCode.End then
+        MainFrame.Visible = true
+    end
+end)
+
+-- Adjust CanvasSize
+local function UpdateCanvas()
+    ScrollFrame.CanvasSize = UDim2.new(0,0,0,Layout.AbsoluteContentSize.Y + 10)
+end
+Layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(UpdateCanvas)
+UpdateCanvas()
+
+--// Camlock logic
+local AimlockState = true
+local Locked
+local Victim
+
+if getgenv().Loaded then return end
+getgenv().Loaded = true
+
+local fov = Drawing.new("Circle")
+fov.Filled = false
+fov.Transparency = 1
+fov.Thickness = 1
+fov.Color = Color3.fromRGB(255,0,0)
+fov.NumSides = 1000
+
+local function updateFOV()
+    if getgenv().FOV then
+        fov.Radius = getgenv().FOVSize * 2
+        fov.Visible = getgenv().ShowFOV
+        fov.Position = Vector2.new(Mouse.X, Mouse.Y + GetGuiInset(game:GetService("GuiService")).Y)
+    else
+        fov.Visible = false
+    end
+end
+
+--// Fixed getClosest() to lock on to the player closest to your cursor and only in front
+local function getClosest()
+    local closestPlayer
+    local shortestDistance = math.huge
+    local camPos = Camera.CFrame.Position
+    local camLook = Camera.CFrame.LookVector
+
+    for i,v in pairs(Players:GetPlayers()) do
+        local char = v.Character
+        if v ~= LP and char and char:FindFirstChild("Humanoid") and char:FindFirstChild(getgenv().AimPart) and char.Humanoid.Health > 0 then
+            local partPos = char[getgenv().AimPart].Position
+            local dir = (partPos - camPos).Unit
+            local dot = camLook:Dot(dir)
+            if dot > 0 then -- only in front of camera
+                local screenPos, onScreen = Camera:WorldToViewportPoint(partPos)
+                if onScreen then
+                    local dist = (Vector2.new(screenPos.X, screenPos.Y) - Vector2.new(Mouse.X, Mouse.Y)).Magnitude
+                    if dist < shortestDistance then
+                        closestPlayer = v
+                        shortestDistance = dist
+                    end
+                end
+            end
+        end
+    end
+
+    return closestPlayer
+end
+
+-- Keybinds
+Mouse.KeyDown:Connect(function(k)
+    local key = k:lower()
+    if key == getgenv().Key:lower() then
+        if AimlockState then
+            Locked = not Locked
+            if Locked then
+                Victim = getClosest()
+            else
+                Victim = nil
+            end
+        end
+    elseif key == getgenv().DisableKey:lower() then
+        AimlockState = not AimlockState
+    end
+end)
+
+-- Camlock loop
+RS.RenderStepped:Connect(function()
+    updateFOV()
+    if AimlockState and Victim and Victim.Character then
+        local part = Victim.Character:FindFirstChild(getgenv().AimPart)
+        if part then
+            local targetCFrame = CFrame.new(Camera.CFrame.Position, part.Position + part.Velocity * getgenv().Prediction)
+            Camera.CFrame = Camera.CFrame:Lerp(targetCFrame, math.clamp(getgenv().Smoothing,0,1))
+        end
+    end
+end)
+
+-- AutoPrediction
+spawn(function()
+    while wait(1) do
+        if getgenv().AutoPrediction then
+            local pingStr = game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValueString()
+            local ping = tonumber(pingStr:match("%d+")) or 0
+            if ping < 20 then getgenv().Prediction = 0.157
+            elseif ping < 30 then getgenv().Prediction = 0.155
+            elseif ping < 40 then getgenv().Prediction = 0.145
+            elseif ping < 50 then getgenv().Prediction = 0.15038
+            elseif ping < 60 then getgenv().Prediction = 0.15038
+            elseif ping < 70 then getgenv().Prediction = 0.136
+            elseif ping < 80 then getgenv().Prediction = 0.133
+            elseif ping < 90 then getgenv().Prediction = 0.130
+            elseif ping < 105 then getgenv().Prediction = 0.127
+            elseif ping < 110 then getgenv().Prediction = 0.124
+            elseif ping < 120 then getgenv().Prediction = 0.120
+            elseif ping < 130 then getgenv().Prediction = 0.116
+            elseif ping < 140 then getgenv().Prediction = 0.113
+            elseif ping < 150 then getgenv().Prediction = 0.110
+            elseif ping < 160 then getgenv().Prediction = 0.18
+            elseif ping < 170 then getgenv().Prediction = 0.15
+            elseif ping < 180 then getgenv().Prediction = 0.12
+            elseif ping < 190 then getgenv().Prediction = 0.10
+            elseif ping < 205 then getgenv().Prediction = 1.0
+            elseif ping < 215 then getgenv().Prediction = 1.2
+            else getgenv().Prediction = 1.4 end
+        end
+    end
+end)
